@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Редактор фото</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #e0f2fe, #eef2ff 40%, #f9fafb 100%);
+      margin: 0;
+      padding: 24px;
+      display: flex;
+      justify-content: center;
+    }
+    .app {
+      width: 100%;
+      max-width: 1100px;
+      background: #ffffffcc;
+      backdrop-filter: blur(8px);
+      border-radius: 18px;
+      box-shadow: 0 20px 45px rgba(15,23,42,0.25);
+      padding: 20px 24px 24px;
+    }
+    h1 {
+      text-align: center;
+      margin: 0 0 4px;
+      font-size: 22px;
+      letter-spacing: 0.03em;
+    }
+    .subtitle {
+      text-align: center;
+      font-size: 13px;
+      color: #6b7280;
+      margin-bottom: 18px;
+    }
+    .controls {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 16px;
+    }
+    input[type="file"] {
+      max-width: 280px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      border: 1px solid #d1d5db;
+      background: #f9fafb;
+      font-size: 13px;
+    }
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 12px;
+    }
+    .thumb {
+      position: relative;
+      cursor: pointer;
+      overflow: hidden;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(15,23,42,0.18);
+      background: #e5e7eb;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .thumb:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 22px rgba(15,23,42,0.25);
+    }
+    .thumb img {
+      width: 100%;
+      display: block;
+    }
+    .thumb-label {
+      position: absolute;
+      inset: auto 8px 8px 8px;
+      padding: 3px 8px;
+      font-size: 11px;
+      text-align: center;
+      border-radius: 999px;
+      background: linear-gradient(to right, rgba(15,23,42,0.85), rgba(30,64,175,0.9));
+      color: #fff;
+    }
+
+    .viewer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15,23,42,0.8);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .viewer {
+      background: #020617;
+      border-radius: 18px;
+      padding: 14px 16px 16px;
+      max-width: 92vw;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border: 1px solid rgba(148,163,184,0.3);
+      box-shadow: 0 18px 40px rgba(0,0,0,0.6);
+    }
+    .viewer canvas {
+      max-width: 80vw;
+      max-height: 70vh;
+      border-radius: 12px;
+      background: #000;
+    }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.15s ease;
+    }
+    .btn span { font-size: 15px; }
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      color: #fff;
+      box-shadow: 0 8px 18px rgba(37,99,235,0.5);
+    }
+    .btn-secondary {
+      background: #111827;
+      color: #e5e7eb;
+      border: 1px solid #374151;
+    }
+    .btn-danger {
+      background: #b91c1c;
+      color: #fef2f2;
+    }
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px rgba(15,23,42,0.35);
+    }
+    .btn:active:not(:disabled) {
+      transform: translateY(0);
+      box-shadow: 0 4px 12px rgba(15,23,42,0.45);
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+      box-shadow: none;
+    }
+    .btn.active {
+      box-shadow: 0 0 0 2px #93c5fd;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <h1>Редактор фото</h1>
+    <div class="subtitle">Поворот, кадрирование “как на телефоне” и сохранение результата</div>
+
+    <div class="controls">
+      <input type="file" id="photoInput" accept="image/*" multiple />
+    </div>
+
+    <div class="gallery" id="gallery"></div>
+  </div>
+
+  <div class="viewer-backdrop" id="viewerBackdrop">
+    <div class="viewer">
+      <canvas id="viewerCanvas"></canvas>
+      <div class="toolbar">
+        <button class="btn btn-secondary" id="rotateLeftBtn">
+          <span>⟲</span> влево
+        </button>
+        <button class="btn btn-secondary" id="rotateRightBtn">
+          <span>⟳</span> вправо
+        </button>
+        <button class="btn btn-primary" id="cropToggleBtn">
+          <span>✂️</span> Кадрировать
+        </button>
+        <button class="btn btn-secondary" id="applyCropBtn" disabled>
+          ✅ Применить
+        </button>
+        <button class="btn btn-secondary" id="downloadBtn">
+          ⬇️ Скачать
+        </button>
+        <button class="btn btn-danger" id="closeBtn">
+          ✕ Закрыть
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const input = document.getElementById('photoInput');
+    const gallery = document.getElementById('gallery');
+
+    const viewerBackdrop = document.getElementById('viewerBackdrop');
+    const viewerCanvas = document.getElementById('viewerCanvas');
+    const vCtx = viewerCanvas.getContext('2d');
+
+    const rotateLeftBtn = document.getElementById('rotateLeftBtn');
+    const rotateRightBtn = document.getElementById('rotateRightBtn');
+    const cropToggleBtn = document.getElementById('cropToggleBtn');
+    const applyCropBtn = document.getElementById('applyCropBtn');
+    const closeBtn = document.getElementById('closeBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    const thumbCanvas = document.createElement('canvas');
+    const thumbCtx = thumbCanvas.getContext('2d');
+
+    const images = []; // { canvas, name }
+    let currentIndex = null;
+
+    // кадрирование
+    let croppingMode = false;
+    let isDragging = false;
+    let cropRect = null;
+    let dragMode = null; // 'move' | 'new' | 'nw'|'ne'|'sw'|'se'
+    let startX = 0;
+    let startY = 0;
+    let startRect = null;
+    const MIN_SIZE = 40;
+    const HANDLE_MARGIN = 18;
+
+    function renderViewer() {
+      if (currentIndex === null) return;
+      const imgCanvas = images[currentIndex].canvas;
+
+      viewerCanvas.width = imgCanvas.width;
+      viewerCanvas.height = imgCanvas.height;
+
+      vCtx.setTransform(1,0,0,1,0,0);
+      vCtx.clearRect(0, 0, viewerCanvas.width, viewerCanvas.height);
+      vCtx.drawImage(imgCanvas, 0, 0);
+
+      drawCropOverlay();
+    }
+
+    function drawCropOverlay() {
+      if (!croppingMode || !cropRect) return;
+      const { x, y, w, h } = cropRect;
+      if (w <= 0 || h <= 0) return;
+
+      const cw = viewerCanvas.width;
+      const ch = viewerCanvas.height;
+
+      vCtx.save();
+
+      // затемняем только вокруг окна
+      vCtx.fillStyle = 'rgba(0,0,0,0.35)';
+      // верх
+      vCtx.fillRect(0, 0, cw, y);
+      // низ
+      vCtx.fillRect(0, y + h, cw, ch - (y + h));
+      // слева
+      vCtx.fillRect(0, y, x, h);
+      // справа
+      vCtx.fillRect(x + w, y, cw - (x + w), h);
+
+      // рамка
+      vCtx.lineWidth = 2;
+      vCtx.strokeStyle = '#ffffff';
+      vCtx.setLineDash([]);
+      vCtx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+
+      // сетка 3x3
+      vCtx.lineWidth = 1;
+      vCtx.strokeStyle = 'rgba(255,255,255,0.7)';
+      vCtx.beginPath();
+      // вертикали
+      vCtx.moveTo(x + w / 3, y);
+      vCtx.lineTo(x + w / 3, y + h);
+      vCtx.moveTo(x + (2 * w) / 3, y);
+      vCtx.lineTo(x + (2 * w) / 3, y + h);
+      // горизонтали
+      vCtx.moveTo(x, y + h / 3);
+      vCtx.lineTo(x + w, y + h / 3);
+      vCtx.moveTo(x, y + (2 * h) / 3);
+      vCtx.lineTo(x + w, y + (2 * h) / 3);
+      vCtx.stroke();
+
+      // уголки-ручки
+      const handle = Math.min(Math.max(Math.min(w, h) * 0.12, 18), 30);
+      vCtx.lineWidth = 3;
+      vCtx.strokeStyle = '#ffffff';
+
+      function corner(cx, cy, dx, dy) {
+        vCtx.beginPath();
+        vCtx.moveTo(cx, cy + handle * dy);
+        vCtx.lineTo(cx, cy);
+        vCtx.lineTo(cx + handle * dx, cy);
+        vCtx.stroke();
+      }
+
+      corner(x, y, 1, 1);                 // левый верх
+      corner(x + w, y, -1, 1);            // правый верх
+      corner(x, y + h, 1, -1);            // левый низ
+      corner(x + w, y + h, -1, -1);       // правый низ
+
+      vCtx.restore();
+    }
+
+    function addImageToGallery(canvas, name) {
+      const index = images.length;
+      images.push({ canvas, name });
+
+      const maxThumbWidth = 220;
+      let tW = canvas.width;
+      let tH = canvas.height;
+      if (tW > maxThumbWidth) {
+        const scale = maxThumbWidth / tW;
+        tW = maxThumbWidth;
+        tH = canvas.height * scale;
+      }
+      thumbCanvas.width = tW;
+      thumbCanvas.height = tH;
+      thumbCtx.clearRect(0, 0, tW, tH);
+      thumbCtx.drawImage(canvas, 0, 0, tW, tH);
+
+      const thumbUrl = thumbCanvas.toDataURL('image/jpeg', 0.85);
+
+      const div = document.createElement('div');
+      div.className = 'thumb';
+      div.dataset.index = index;
+
+      const imgEl = document.createElement('img');
+      imgEl.src = thumbUrl;
+      div.appendChild(imgEl);
+
+      const label = document.createElement('div');
+      label.className = 'thumb-label';
+      label.textContent = 'Открыть / редактировать';
+      div.appendChild(label);
+
+      div.addEventListener('click', () => openViewer(index));
+      gallery.appendChild(div);
+    }
+
+    function openViewer(index) {
+      currentIndex = index;
+      croppingMode = false;
+      cropRect = null;
+      dragMode = null;
+      applyCropBtn.disabled = true;
+      cropToggleBtn.classList.remove('active');
+      renderViewer();
+      viewerBackdrop.style.display = 'flex';
+    }
+
+    function closeViewer() {
+      viewerBackdrop.style.display = 'none';
+      currentIndex = null;
+      croppingMode = false;
+      cropRect = null;
+      dragMode = null;
+      isDragging = false;
+    }
+
+    function rotateCurrent(direction) {
+      if (currentIndex === null) return;
+      const src = images[currentIndex].canvas;
+      const dst = document.createElement('canvas');
+      const dCtx = dst.getContext('2d');
+
+      if (direction === 'left') {
+        dst.width  = src.height;
+        dst.height = src.width;
+        dCtx.translate(dst.width / 2, dst.height / 2);
+        dCtx.rotate(-Math.PI / 2);
+      } else {
+        dst.width  = src.height;
+        dst.height = src.width;
+        dCtx.translate(dst.width / 2, dst.height / 2);
+        dCtx.rotate(Math.PI / 2);
+      }
+
+      dCtx.drawImage(src, -src.width / 2, -src.height / 2);
+      images[currentIndex].canvas = dst;
+
+      updateThumb(currentIndex);
+      renderViewer();
+    }
+
+    function updateThumb(index) {
+      const canvas = images[index].canvas;
+      const maxThumbWidth = 220;
+      let tW = canvas.width;
+      let tH = canvas.height;
+      if (tW > maxThumbWidth) {
+        const scale = maxThumbWidth / tW;
+        tW = maxThumbWidth;
+        tH = canvas.height * scale;
+      }
+      thumbCanvas.width = tW;
+      thumbCanvas.height = tH;
+      thumbCtx.clearRect(0, 0, tW, tH);
+      thumbCtx.drawImage(canvas, 0, 0, tW, tH);
+
+      const thumbUrl = thumbCanvas.toDataURL('image/jpeg', 0.85);
+      const thumbImg = gallery.querySelector(`.thumb[data-index="${index}"] img`);
+      if (thumbImg) thumbImg.src = thumbUrl;
+    }
+
+    input.addEventListener('change', (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            const cCtx = c.getContext('2d');
+            c.width = img.width;
+            c.height = img.height;
+            cCtx.drawImage(img, 0, 0);
+            addImageToGallery(c, file.name || 'photo');
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      e.target.value = "";
+    });
+
+    rotateLeftBtn.addEventListener('click', () => rotateCurrent('left'));
+    rotateRightBtn.addEventListener('click', () => rotateCurrent('right'));
+
+    cropToggleBtn.addEventListener('click', () => {
+      if (currentIndex === null) return;
+      croppingMode = !croppingMode;
+      dragMode = null;
+      applyCropBtn.disabled = false; // уже есть рамка
+      cropToggleBtn.classList.toggle('active', croppingMode);
+
+      const cw = viewerCanvas.width;
+      const ch = viewerCanvas.height;
+
+      if (croppingMode) {
+        // начальная рамка почти на весь кадр
+        const pad = Math.round(Math.min(cw, ch) * 0.04);
+        cropRect = { x: pad, y: pad, w: cw - pad * 2, h: ch - pad * 2 };
+      } else {
+        cropRect = null;
+      }
+      renderViewer();
+    });
+
+    applyCropBtn.addEventListener('click', () => {
+      if (currentIndex === null || !cropRect) return;
+      const src = images[currentIndex].canvas;
+      const { x, y, w, h } = cropRect;
+      if (w < MIN_SIZE || h < MIN_SIZE) return;
+
+      const dst = document.createElement('canvas');
+      const dCtx = dst.getContext('2d');
+      dst.width = w;
+      dst.height = h;
+      dCtx.drawImage(src, x, y, w, h, 0, 0, w, h);
+
+      images[currentIndex].canvas = dst;
+      croppingMode = false;
+      cropRect = null;
+      dragMode = null;
+      applyCropBtn.disabled = true;
+      cropToggleBtn.classList.remove('active');
+
+      updateThumb(currentIndex);
+      renderViewer();
+    });
+
+    closeBtn.addEventListener('click', closeViewer);
+    viewerBackdrop.addEventListener('click', (e) => {
+      if (e.target === viewerBackdrop) closeViewer();
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (currentIndex === null) return;
+      const url = viewerCanvas.toDataURL('image/jpeg', 0.9);
+      const a = document.createElement('a');
+      const name = images[currentIndex].name || 'photo';
+      a.href = url;
+      a.download = name.replace(/\.[^.]+$/, '') + '_edited.jpg';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
+    function getCanvasPos(e) {
+      const rect = viewerCanvas.getBoundingClientRect();
+      const scaleX = viewerCanvas.width / rect.width;
+      const scaleY = viewerCanvas.height / rect.height;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY
+      };
+    }
+
+    function hitTestCorner(px, py, rect) {
+      const corners = {
+        nw: { x: rect.x, y: rect.y },
+        ne: { x: rect.x + rect.w, y: rect.y },
+        sw: { x: rect.x, y: rect.y + rect.h },
+        se: { x: rect.x + rect.w, y: rect.y + rect.h }
+      };
+      for (const [name, c] of Object.entries(corners)) {
+        if (Math.abs(px - c.x) <= HANDLE_MARGIN && Math.abs(py - c.y) <= HANDLE_MARGIN) {
+          return name;
+        }
+      }
+      return null;
+    }
+
+    viewerCanvas.addEventListener('mousedown', (e) => {
+      if (!croppingMode || currentIndex === null) return;
+      const pos = getCanvasPos(e);
+      const px = pos.x;
+      const py = pos.y;
+      const cw = viewerCanvas.width;
+      const ch = viewerCanvas.height;
+
+      isDragging = true;
+      startX = px;
+      startY = py;
+      startRect = cropRect ? { ...cropRect } : null;
+
+      if (cropRect) {
+        const inRect = (px >= cropRect.x && px <= cropRect.x + cropRect.w &&
+                        py >= cropRect.y && py <= cropRect.y + cropRect.h);
+        const corner = hitTestCorner(px, py, cropRect);
+
+        if (corner) {
+          dragMode = corner; // resize по углам
+        } else if (inRect) {
+          dragMode = 'move';
+        } else {
+          dragMode = 'new'; // снаружи – новая рамка
+          cropRect = { x: px, y: py, w: 0, h: 0 };
+        }
+      } else {
+        dragMode = 'new';
+        cropRect = { x: px, y: py, w: 0, h: 0 };
+      }
+      renderViewer();
+    });
+
+    viewerCanvas.addEventListener('mousemove', (e) => {
+      if (!croppingMode || !isDragging || currentIndex === null || !dragMode) return;
+      const pos = getCanvasPos(e);
+      const px = pos.x;
+      const py = pos.y;
+      const cw = viewerCanvas.width;
+      const ch = viewerCanvas.height;
+
+      if (dragMode === 'new') {
+        const x = Math.min(startX, px);
+        const y = Math.min(startY, py);
+        let w = Math.abs(px - startX);
+        let h = Math.abs(py - startY);
+        w = Math.max(w, MIN_SIZE);
+        h = Math.max(h, MIN_SIZE);
+        cropRect = { x, y, w, h };
+      } else if (dragMode === 'move' && startRect) {
+        let dx = px - startX;
+        let dy = py - startY;
+        let nx = startRect.x + dx;
+        let ny = startRect.y + dy;
+        nx = Math.max(0, Math.min(nx, cw - startRect.w));
+        ny = Math.max(0, Math.min(ny, ch - startRect.h));
+        cropRect.x = nx;
+        cropRect.y = ny;
+      } else if (startRect) {
+        // ресайз угла
+        let r = { ...startRect };
+
+        if (dragMode === 'nw') {
+          let nx = Math.min(px, startRect.x + startRect.w - MIN_SIZE);
+          let ny = Math.min(py, startRect.y + startRect.h - MIN_SIZE);
+          nx = Math.max(0, nx);
+          ny = Math.max(0, ny);
+          r.w = (startRect.x + startRect.w) - nx;
+          r.h = (startRect.y + startRect.h) - ny;
+          r.x = nx;
+          r.y = ny;
+        } else if (dragMode === 'ne') {
+          let nx = Math.max(px, startRect.x + MIN_SIZE);
+          let ny = Math.min(py, startRect.y + startRect.h - MIN_SIZE);
+          nx = Math.min(nx, cw);
+          ny = Math.max(0, ny);
+          r.w = nx - startRect.x;
+          r.h = (startRect.y + startRect.h) - ny;
+          r.y = ny;
+        } else if (dragMode === 'sw') {
+          let nx = Math.min(px, startRect.x + startRect.w - MIN_SIZE);
+          let ny = Math.max(py, startRect.y + MIN_SIZE);
+          nx = Math.max(0, nx);
+          ny = Math.min(ny, ch);
+          r.w = (startRect.x + startRect.w) - nx;
+          r.h = ny - startRect.y;
+          r.x = nx;
+        } else if (dragMode === 'se') {
+          let nx = Math.max(px, startRect.x + MIN_SIZE);
+          let ny = Math.max(py, startRect.y + MIN_SIZE);
+          nx = Math.min(nx, cw);
+          ny = Math.min(ny, ch);
+          r.w = nx - startRect.x;
+          r.h = ny - startRect.y;
+        }
+        if (r.w < MIN_SIZE) r.w = MIN_SIZE;
+        if (r.h < MIN_SIZE) r.h = MIN_SIZE;
+        cropRect = r;
+      }
+
+      applyCropBtn.disabled = !(cropRect && cropRect.w >= MIN_SIZE && cropRect.h >= MIN_SIZE);
+      renderViewer();
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!croppingMode) return;
+      isDragging = false;
+      startRect = null;
+      dragMode = null;
+    });
+  </script>
+</body>
+</html>
